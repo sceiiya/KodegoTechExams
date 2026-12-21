@@ -1,182 +1,574 @@
-import React, { useState, useEffect } from 'react'
-import './App.css'
-import Square from './components/Square'
+import { useEffect, useMemo, useRef, useState } from 'react';
+import './App.css';
+import Board from './components/Board';
 import Scoreboard from './components/Scoreboard';
-import Indicator from './components/Indicator';
-import Reset from './components/Reset';
+import { chooseAiMove } from '../shared/ai.js';
+import { applyMove, createEmptyBoard, evaluateBoard, opponentMark } from '../shared/gameLogic.js';
+import { POLL_INTERVAL_MS } from '../shared/matchLogic.js';
+import {
+  fetchHealth,
+  forfeitOnlineMatch,
+  joinQueue,
+  leaveQueue,
+  playOnlineMove,
+  pollMatch,
+  pollQueue,
+} from './lib/api.js';
+
+const SCORE_KEY = 'ttt-scores-v2';
+
+const emptyScores = () => ({
+  local: { x: 0, o: 0, draws: 0 },
+  ai: { you: 0, ai: 0, draws: 0 },
+  online: { you: 0, opponent: 0, draws: 0 },
+});
+
+function loadScores() {
+  try {
+    return { ...emptyScores(), ...JSON.parse(sessionStorage.getItem(SCORE_KEY) || '{}') };
+  } catch {
+    return emptyScores();
+  }
+}
+
+function saveScores(scores) {
+  sessionStorage.setItem(SCORE_KEY, JSON.stringify(scores));
+}
 
 const App = () => {
+  const [mode, setMode] = useState('menu');
+  const [scores, setScores] = useState(loadScores);
 
-  // initialize squares
-  const SqValue = [
-    '',
-    '',
-    '',
-    '',
-    '',
-    '',
-    '',
-    '',
-    '',
-  ];
-
-const [sqValue, setSqValue] = useState(SqValue); //value for each square
-const [turn, setTurn] = useState(false);  // whos turn, false = X ; true = O
-const [status, setStatus] = useState(false); // game status
-const [winner, setWinner] = useState('');  // if there is a winner already
-let indicator = ''; // initialize indicator message 
-const [occupied, setOccupied] = useState(0); // indicator if all boxes are ooccupied
-const [draw, setDraw] = useState(false); // draw state
-
-// whos turn, false = X ; true = O
-const turnValue = () => {
-  if (turn){
-    return 'O';
-  }else{
-    return 'X';
-  }
-} 
-
-// default message for indicator
-indicator = `${turnValue()}'S TURN`;
-
-//reset board
-const handleReset = () => {
-  const newArr = [];
-  for (let i = 0; i < 9; i++) {
-    newArr.push('');
-  }
-  
-  setSqValue(newArr);
-  setTurn(false);
-  setStatus(false);
-  setWinner('');
-  setOccupied(0);
-  setDraw(false);
-}
-
-const checkWinner = (sqValue) => {
-  
-  // rule for winning
-  const lines = [
-    [0, 1, 2],
-    [3, 4, 5],
-    [6, 7, 8],
-    [0, 3, 6],
-    [1, 4, 7],
-    [2, 5, 8],
-    [0, 4, 8],
-    [2, 4, 6],
-  ];
-
-for (let i = 0; i < lines.length; i++) { //loop to check every possible line of victory
-  const [a, b, c] = lines[i];
-  if(sqValue[a] === 'X' && sqValue[b] === 'X' && sqValue[c] === 'X'){ //condition for winning X
-    setStatus(true);
-    setWinner(sqValue[a]);
-    indicator = `Winner: ${sqValue[a]}`;
-    return sqValue[a];
-  }else if(sqValue[a] === 'O' && sqValue[b] === 'O' && sqValue[c] === 'O'){ //condition for winning O
-    setStatus(true);
-    setWinner(sqValue[a]);
-    indicator = `Winner: ${sqValue[a]}`;
-    return sqValue[a];
-  }
-}
-  return ;
-}
-
-useEffect( () => { //check if there are already a winner
-  checkWinner(sqValue);
-}, [sqValue]);
-
-useEffect(()=>{
-  // console.log(draw);
-  if (occupied === 9 && !status) {
-    setStatus(true);
-    setDraw(true);
-    indicator = 'DRAW';
-  }
-}, [occupied])
-
-const [scoreboardVal, setScoreboardVal] = useState({}); //state for scoreboard
-
-useEffect(() => {
-  // get score from the session storage
-  const scoreboard = JSON.parse(sessionStorage.getItem('scoreboard') || '{}');
-
-  // set score for the winner
-  if (winner === 'X') {
-    const updatedScoreboard = { // set X score
-      ...scoreboard,
-      X: (scoreboard.X || 0) + 1
-    };
-    sessionStorage.setItem('scoreboard', JSON.stringify(updatedScoreboard));
-  } else if (winner === 'O') { // set O score
-    const updatedScoreboard = {
-      ...scoreboard,
-      O: (scoreboard.O || 0) + 1
-    };
-    sessionStorage.setItem('scoreboard', JSON.stringify(updatedScoreboard));
-  }
-  
-}, [winner]);
-
-// will get the value form session storage intto state
-useEffect( () => {
-  const scoreboard = JSON.parse(sessionStorage.getItem('scoreboard') || '{}');
-  setScoreboardVal(scoreboard)
-}, [winner])
-
-// will reset the scoreboard from the session storage
-const resetScoreboard = () => {
-    const newScoreboard = {'X': 0, 'O': 0};
-    sessionStorage.setItem('scoreboard', JSON.stringify(newScoreboard));
-
-    const scoreboard = JSON.parse(sessionStorage.getItem('scoreboard') || '{}');
-    setScoreboardVal(scoreboard)
-}
-
-const toggle = (i) => {
-  // do nothing if the game is over
-  if(status){
-    return;
-  }
-
-  // do nothing if the square already used
-  if(sqValue[i] != ''){
-    return;
-  }
-
-  //change state of the clicked square 
-  setSqValue(  (sqArr) => {
-    const SqArr = [...sqArr];
-      SqArr[i] = turnValue();
-      return SqArr;  
-  })
-
-  setOccupied( occ => occ + 1 );
-
-  // switch turns
-  setTurn( lastTurn => !lastTurn);
-}
+  const updateScores = (updater) => {
+    setScores((current) => {
+      const next = updater(current);
+      saveScores(next);
+      return next;
+    });
+  };
 
   return (
-    <>
-      <div className='square-container'>
-        {sqValue.map( (val, i) =>
-          (<Square key={i} value={val} toggle={toggle} i={i}/>)
-        )}
+    <div className={`app-shell mode-${mode}`}>
+      <div className="app-card">
+        <header className="app-header">
+          <p className="eyebrow">Sceiiya Arcade</p>
+          <h1>Tic-Tac-Toe</h1>
+          <p className="subtitle">Play online, challenge the AI, or pass the device to a friend.</p>
+        </header>
+
+        {mode === 'menu' ? (
+          <ModeMenu onSelect={setMode} />
+        ) : null}
+
+        {mode === 'local' ? (
+          <LocalGame
+            scores={scores.local}
+            onScore={updateScores}
+            onBack={() => setMode('menu')}
+          />
+        ) : null}
+
+        {mode === 'ai' ? (
+          <AiGame
+            scores={scores.ai}
+            onScore={updateScores}
+            onBack={() => setMode('menu')}
+          />
+        ) : null}
+
+        {mode === 'online' ? (
+          <OnlineGame
+            scores={scores.online}
+            onScore={updateScores}
+            onBack={() => setMode('menu')}
+          />
+        ) : null}
       </div>
+    </div>
+  );
+};
 
-      <Indicator status={status} winner={winner} message={indicator} draw={draw} />
-
-      <Reset status={status} handleReset={handleReset} />
-
-      <Scoreboard X={scoreboardVal.X} O={scoreboardVal.O} resetScoreboard={resetScoreboard} />
-
-    </>
-  )
+function ModeMenu({ onSelect }) {
+  return (
+    <section className="mode-menu" aria-label="Game modes">
+      <button type="button" className="mode-button online" onClick={() => onSelect('online')}>
+        <span>Global Multiplayer</span>
+        <small>Join the live matchmaking queue</small>
+      </button>
+      <button type="button" className="mode-button ai" onClick={() => onSelect('ai')}>
+        <span>Battle with AI</span>
+        <small>Easy, Medium, or Unbeatable</small>
+      </button>
+      <button type="button" className="mode-button local" onClick={() => onSelect('local')}>
+        <span>Compete with a Friend</span>
+        <small>Local pass-and-play with turn colors</small>
+      </button>
+    </section>
+  );
 }
 
-export default App
+function LocalGame({ scores, onScore, onBack }) {
+  const [board, setBoard] = useState(createEmptyBoard);
+  const [turn, setTurn] = useState('X');
+  const evaluation = useMemo(() => evaluateBoard(board), [board]);
+  const scoredRef = useRef(false);
+
+  useEffect(() => {
+    if (!evaluation.over || scoredRef.current) return;
+    scoredRef.current = true;
+    onScore((current) => {
+      const local = { ...current.local };
+      if (evaluation.winner === 'X') local.x += 1;
+      else if (evaluation.winner === 'O') local.o += 1;
+      else local.draws += 1;
+      return { ...current, local };
+    });
+  }, [evaluation, onScore]);
+
+  const resetBoard = () => {
+    setBoard(createEmptyBoard());
+    setTurn('X');
+    scoredRef.current = false;
+  };
+
+  const play = (cell) => {
+    if (evaluation.over) return;
+    const moved = applyMove(board, cell, turn);
+    if (!moved.ok) return;
+    setBoard(moved.board);
+    if (!moved.evaluation.over) {
+      setTurn(opponentMark(turn));
+    }
+  };
+
+  const statusText = evaluation.winner
+    ? `Player ${evaluation.winner} wins!`
+    : evaluation.draw
+      ? 'Draw game'
+      : `Player ${turn}'s turn`;
+
+  return (
+    <section className={`game-panel local-theme turn-${(evaluation.winner || turn).toLowerCase()}`}>
+      <div className="panel-toolbar">
+        <button type="button" className="text-button" onClick={onBack}>Back</button>
+        <span className="mode-pill">Local 2-Player</span>
+      </div>
+
+      <div className="player-row">
+        <article className={`player-card ${turn === 'X' && !evaluation.over ? 'active' : ''}`}>
+          <span>Player X</span>
+          <strong>Cyan</strong>
+        </article>
+        <article className={`player-card ${turn === 'O' && !evaluation.over ? 'active' : ''}`}>
+          <span>Player O</span>
+          <strong>Coral</strong>
+        </article>
+      </div>
+
+      <div className={`turn-badge ${evaluation.over ? 'ended' : ''}`}>{statusText}</div>
+
+      <Board
+        board={board}
+        winningLine={evaluation.line}
+        disabled={evaluation.over}
+        onPlay={play}
+        turn={evaluation.winner || turn}
+      />
+
+      <Scoreboard
+        leftLabel="Player X"
+        rightLabel="Player O"
+        leftScore={scores.x}
+        rightScore={scores.o}
+        draws={scores.draws}
+        onReset={() => onScore((current) => ({ ...current, local: { x: 0, o: 0, draws: 0 } }))}
+      />
+
+      <div className="control-row">
+        <button type="button" className="primary-button" onClick={resetBoard}>
+          {evaluation.over ? 'New Game' : 'Reset Board'}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function AiGame({ scores, onScore, onBack }) {
+  const [difficulty, setDifficulty] = useState('unbeatable');
+  const [playerMark, setPlayerMark] = useState('X');
+  const [board, setBoard] = useState(createEmptyBoard);
+  const [turn, setTurn] = useState('X');
+  const [thinking, setThinking] = useState(false);
+  const evaluation = useMemo(() => evaluateBoard(board), [board]);
+  const scoredRef = useRef(false);
+  const aiMark = opponentMark(playerMark);
+
+  const resetBoard = (nextPlayerMark = playerMark) => {
+    setBoard(createEmptyBoard());
+    setTurn('X');
+    setThinking(false);
+    scoredRef.current = false;
+    setPlayerMark(nextPlayerMark);
+  };
+
+  useEffect(() => {
+    if (!evaluation.over || scoredRef.current) return;
+    scoredRef.current = true;
+    onScore((current) => {
+      const ai = { ...current.ai };
+      if (evaluation.winner === playerMark) ai.you += 1;
+      else if (evaluation.winner === aiMark) ai.ai += 1;
+      else ai.draws += 1;
+      return { ...current, ai };
+    });
+  }, [evaluation, onScore, playerMark, aiMark]);
+
+  useEffect(() => {
+    if (evaluation.over || turn !== aiMark) return undefined;
+    setThinking(true);
+    const timer = window.setTimeout(() => {
+      const cell = chooseAiMove(board, aiMark, difficulty);
+      if (cell !== null) {
+        const moved = applyMove(board, cell, aiMark);
+        if (moved.ok) {
+          setBoard(moved.board);
+          if (!moved.evaluation.over) setTurn(playerMark);
+        }
+      }
+      setThinking(false);
+    }, 380);
+    return () => window.clearTimeout(timer);
+  }, [board, turn, aiMark, playerMark, difficulty, evaluation.over]);
+
+  const play = (cell) => {
+    if (evaluation.over || thinking || turn !== playerMark) return;
+    const moved = applyMove(board, cell, playerMark);
+    if (!moved.ok) return;
+    setBoard(moved.board);
+    if (!moved.evaluation.over) setTurn(aiMark);
+  };
+
+  const statusText = evaluation.winner
+    ? evaluation.winner === playerMark
+      ? 'You Won!'
+      : 'You Lost'
+    : evaluation.draw
+      ? 'Draw'
+      : thinking
+        ? 'AI is thinking…'
+        : turn === playerMark
+          ? 'Your turn'
+          : 'AI turn';
+
+  return (
+    <section className="game-panel ai-theme">
+      <div className="panel-toolbar">
+        <button type="button" className="text-button" onClick={onBack}>Back</button>
+        <span className="mode-pill">Battle with AI</span>
+      </div>
+
+      <div className="setup-grid">
+        <label>
+          Difficulty
+          <select value={difficulty} onChange={(event) => { setDifficulty(event.target.value); resetBoard(); }}>
+            <option value="easy">Easy</option>
+            <option value="medium">Medium</option>
+            <option value="unbeatable">Unbeatable Minimax</option>
+          </select>
+        </label>
+        <label>
+          Play as
+          <select
+            value={playerMark}
+            onChange={(event) => resetBoard(event.target.value)}
+          >
+            <option value="X">X (first)</option>
+            <option value="O">O (second)</option>
+          </select>
+        </label>
+      </div>
+
+      <div className="player-row">
+        <article className={`player-card ${turn === playerMark && !evaluation.over ? 'active' : ''}`}>
+          <span>You</span>
+          <strong>{playerMark}</strong>
+        </article>
+        <article className={`player-card ${turn === aiMark && !evaluation.over ? 'active' : ''}`}>
+          <span>AI</span>
+          <strong>{aiMark}</strong>
+        </article>
+      </div>
+
+      <div className={`turn-badge ${evaluation.over ? 'ended' : ''}`}>{statusText}</div>
+
+      <Board
+        board={board}
+        winningLine={evaluation.line}
+        disabled={evaluation.over || thinking || turn !== playerMark}
+        onPlay={play}
+        turn={turn}
+      />
+
+      <Scoreboard
+        leftLabel="You"
+        rightLabel="AI"
+        leftScore={scores.you}
+        rightScore={scores.ai}
+        draws={scores.draws}
+        onReset={() => onScore((current) => ({ ...current, ai: { you: 0, ai: 0, draws: 0 } }))}
+      />
+
+      <div className="control-row">
+        <button type="button" className="primary-button" onClick={() => resetBoard()}>
+          {evaluation.over ? 'Play Again' : 'Reset Board'}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function OnlineGame({ scores, onScore, onBack }) {
+  const [displayName, setDisplayName] = useState('');
+  const [session, setSession] = useState(null);
+  const [queue, setQueue] = useState(null);
+  const [match, setMatch] = useState(null);
+  const [error, setError] = useState('');
+  const [fallback, setFallback] = useState('');
+  const [busy, setBusy] = useState(false);
+  const scoredMatchRef = useRef(null);
+
+  useEffect(() => {
+    fetchHealth()
+      .then((health) => {
+        if (!health.database) {
+          setFallback('Online matchmaking is unavailable because DATABASE_URL is not configured. AI and local modes still work.');
+        }
+      })
+      .catch(() => {
+        setFallback('Online matchmaking is unavailable right now. AI and local modes still work.');
+      });
+  }, []);
+
+  useEffect(() => {
+    if (!session || (match?.status && match.status !== 'playing')) return undefined;
+
+    let cancelled = false;
+    const tick = async () => {
+      try {
+        if (!session.matchId) {
+          const nextQueue = await pollQueue(session.playerId, session.token);
+          if (cancelled) return;
+          setQueue(nextQueue);
+          if (nextQueue.match) {
+            setMatch(nextQueue.match);
+            setSession((current) => current ? { ...current, matchId: nextQueue.match.matchId } : current);
+          }
+          return;
+        }
+
+        const nextMatch = await pollMatch(session.matchId, session.playerId, session.token);
+        if (!cancelled) setMatch(nextMatch);
+      } catch (pollError) {
+        if (!cancelled) setError(pollError.message);
+      }
+    };
+
+    tick();
+    const timer = window.setInterval(tick, POLL_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [session, match?.status]);
+
+  useEffect(() => {
+    if (!match || match.status === 'playing' || scoredMatchRef.current === match.matchId) return;
+    scoredMatchRef.current = match.matchId;
+    onScore((current) => {
+      const online = { ...current.online };
+      if (match.result === 'win') online.you += 1;
+      else if (match.result === 'loss') online.opponent += 1;
+      else online.draws += 1;
+      return { ...current, online };
+    });
+  }, [match, onScore]);
+
+  const startQueue = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const joined = await joinQueue({ displayName });
+      setSession({
+        playerId: joined.playerId,
+        token: joined.token,
+        matchId: joined.match?.matchId || null,
+      });
+      setQueue(joined);
+      setMatch(joined.match || null);
+    } catch (joinError) {
+      if (joinError.fallback || joinError.code === 'DATABASE_URL_MISSING') {
+        setFallback(joinError.message);
+      } else {
+        setError(joinError.message);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancelQueue = async () => {
+    if (session && !session.matchId) {
+      try {
+        await leaveQueue(session.playerId, session.token);
+      } catch {
+        // Leaving is best-effort if the queue entry already expired.
+      }
+    }
+    setSession(null);
+    setQueue(null);
+    setMatch(null);
+  };
+
+  const play = async (cell) => {
+    if (!session?.matchId || !match?.yourTurn) return;
+    try {
+      const nextMatch = await playOnlineMove({
+        matchId: session.matchId,
+        playerId: session.playerId,
+        token: session.token,
+        cell,
+      });
+      setMatch(nextMatch);
+    } catch (moveError) {
+      setError(moveError.message);
+    }
+  };
+
+  const requeue = async () => {
+    await cancelQueue();
+    await startQueue();
+  };
+
+  const leaveMatch = async () => {
+    if (session?.matchId && match?.status === 'playing') {
+      try {
+        await forfeitOnlineMatch({
+          matchId: session.matchId,
+          playerId: session.playerId,
+          token: session.token,
+        });
+      } catch {
+        // The opponent may already have finished the match.
+      }
+    }
+    await cancelQueue();
+    onBack();
+  };
+
+  const searching = Boolean(session) && !match;
+  const ended = Boolean(match && match.status !== 'playing');
+
+  return (
+    <section className="game-panel online-theme">
+      <div className="panel-toolbar">
+        <button type="button" className="text-button" onClick={leaveMatch}>Back</button>
+        <span className="mode-pill">Global Multiplayer</span>
+      </div>
+
+      {fallback ? <p className="notice warning">{fallback}</p> : null}
+      {error ? <p className="notice error">{error}</p> : null}
+
+      {!session ? (
+        <div className="online-setup">
+          <label>
+            Display name <span>(optional)</span>
+            <input
+              value={displayName}
+              maxLength={20}
+              placeholder="Player"
+              onChange={(event) => setDisplayName(event.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className="primary-button"
+            onClick={startQueue}
+            disabled={busy || Boolean(fallback)}
+          >
+            {busy ? 'Joining queue…' : 'Find Match'}
+          </button>
+        </div>
+      ) : null}
+
+      {searching ? (
+        <div className="queue-panel">
+          <div className="pulse-dot" aria-hidden="true" />
+          <h2>Searching for an opponent</h2>
+          <p>You are in the live global queue as {queue?.displayName || 'Player'}.</p>
+          <button type="button" className="secondary-button" onClick={cancelQueue}>Cancel</button>
+        </div>
+      ) : null}
+
+      {match ? (
+        <>
+          <div className="player-row">
+            <article className={`player-card ${match.yourTurn ? 'active' : ''}`}>
+              <span>You · {match.you}</span>
+              <strong>{match.yourName}</strong>
+            </article>
+            <article className={`player-card ${!match.yourTurn && match.status === 'playing' ? 'active' : ''}`}>
+              <span>Opponent · {match.you === 'X' ? 'O' : 'X'}</span>
+              <strong>{match.opponentName}</strong>
+            </article>
+          </div>
+
+          <div className={`turn-badge ${ended ? 'ended' : ''}`}>
+            {ended
+              ? match.resultLabel
+              : match.yourTurn
+                ? 'Your turn'
+                : `Waiting for ${match.opponentName}`}
+          </div>
+
+          {ended && match.resultReason && match.resultReason !== 'win' && match.resultReason !== 'draw' ? (
+            <p className="notice">
+              {match.resultReason === 'timeout'
+                ? 'The match ended because a player disconnected.'
+                : 'The match ended by forfeit.'}
+            </p>
+          ) : null}
+
+          <Board
+            board={match.board}
+            winningLine={match.winningLine}
+            disabled={!match.yourTurn}
+            onPlay={play}
+            turn={match.turn}
+          />
+
+          <Scoreboard
+            leftLabel="You"
+            rightLabel="Opponent"
+            leftScore={scores.you}
+            rightScore={scores.opponent}
+            draws={scores.draws}
+          />
+
+          <div className="control-row">
+            {ended ? (
+              <button type="button" className="primary-button" onClick={requeue}>
+                Play Again / Re-queue
+              </button>
+            ) : (
+              <button type="button" className="secondary-button" onClick={leaveMatch}>
+                Forfeit
+              </button>
+            )}
+          </div>
+        </>
+      ) : null}
+    </section>
+  );
+}
+
+export default App;
