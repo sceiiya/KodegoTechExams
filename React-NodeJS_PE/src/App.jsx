@@ -37,15 +37,63 @@ function saveScores(scores) {
   sessionStorage.setItem(SCORE_KEY, JSON.stringify(scores));
 }
 
+const SITE_URL = 'https://sceiiya-tic-tac-toe.vercel.app/';
+
 const MODE_LABELS = {
-  menu: null,
+  home: null,
+  menu: 'Choose a mode',
   local: 'Compete with a Friend',
   ai: 'Battle with AI',
   online: 'Global Multiplayer',
 };
 
+const PAGE_SEO = {
+  home: {
+    title: 'Tic-Tac-Toe · Sceiiya Arcade',
+    description: 'Play Tic-Tac-Toe on Sceiiya Arcade. Challenge friends locally, face an unbeatable Minimax AI, or join live global multiplayer.',
+  },
+  menu: {
+    title: 'Choose a Mode · Tic-Tac-Toe · Sceiiya Arcade',
+    description: 'Pick Global Multiplayer, Battle with AI, or Compete with a Friend and start a Tic-Tac-Toe match.',
+  },
+  online: {
+    title: 'Global Multiplayer · Tic-Tac-Toe · Sceiiya Arcade',
+    description: 'Join the live Tic-Tac-Toe matchmaking queue and play a real-time global multiplayer match.',
+  },
+  ai: {
+    title: 'Battle with AI · Tic-Tac-Toe · Sceiiya Arcade',
+    description: 'Play Tic-Tac-Toe against Easy, Medium, or Unbeatable Minimax AI on Sceiiya Arcade.',
+  },
+  local: {
+    title: 'Compete with a Friend · Tic-Tac-Toe · Sceiiya Arcade',
+    description: 'Play local pass-and-play Tic-Tac-Toe with turn colors on one device.',
+  },
+};
+
+function setMetaTag(selector, attributes) {
+  let element = document.head.querySelector(selector);
+  if (!element) {
+    element = document.createElement('meta');
+    document.head.appendChild(element);
+  }
+  Object.entries(attributes).forEach(([key, value]) => {
+    element.setAttribute(key, value);
+  });
+}
+
+function applyPageSeo(mode) {
+  const seo = PAGE_SEO[mode] || PAGE_SEO.home;
+  document.title = seo.title;
+  setMetaTag('meta[name="description"]', { name: 'description', content: seo.description });
+  setMetaTag('meta[property="og:title"]', { property: 'og:title', content: seo.title });
+  setMetaTag('meta[property="og:description"]', { property: 'og:description', content: seo.description });
+  setMetaTag('meta[property="og:url"]', { property: 'og:url', content: SITE_URL });
+  setMetaTag('meta[name="twitter:title"]', { name: 'twitter:title', content: seo.title });
+  setMetaTag('meta[name="twitter:description"]', { name: 'twitter:description', content: seo.description });
+}
+
 const App = () => {
-  const [mode, setMode] = useState('menu');
+  const [mode, setMode] = useState('home');
   const [scores, setScores] = useState(loadScores);
 
   const updateScores = (updater) => {
@@ -56,53 +104,133 @@ const App = () => {
     });
   };
 
+  const goHome = () => setMode('home');
+
+  useEffect(() => {
+    applyPageSeo(mode);
+  }, [mode]);
+
   return (
     <div className={`app-shell mode-${mode}`}>
       <div className="app-card">
         <header className="app-header">
-          <p className="eyebrow">Sceiiya Arcade</p>
-          <h1>
-            <span className="title-brand">Sceiiya Arcade</span>
-            <span className="title-sep" aria-hidden="true"> · </span>
-            <span className="title-game">Tic-Tac-Toe</span>
-          </h1>
-          <p className="subtitle">Play online, challenge the AI, or pass the device to a friend.</p>
-          {MODE_LABELS[mode] ? (
-            <span className="header-mode-pill">{MODE_LABELS[mode]}</span>
-          ) : null}
+          <button type="button" className="brand-home" onClick={goHome} aria-label="Go to homepage">
+            <img className="header-logo" src="/favicon.svg" alt="" />
+            <span className="brand-copy">
+              <span className="eyebrow">Sceiiya Arcade</span>
+              {mode === 'home' ? (
+                <span className="brand-title">
+                  <span className="title-brand">Sceiiya Arcade</span>
+                  <span className="title-sep" aria-hidden="true"> · </span>
+                  <span className="title-game">Tic-Tac-Toe</span>
+                </span>
+              ) : (
+                <h1 className="brand-title">
+                  <span className="title-brand">Sceiiya Arcade</span>
+                  <span className="title-sep" aria-hidden="true"> · </span>
+                  <span className="title-game">Tic-Tac-Toe</span>
+                </h1>
+              )}
+              <span className="subtitle">Play online, challenge the AI, or pass the device to a friend.</span>
+            </span>
+          </button>
+          <div className="header-actions">
+            {mode !== 'home' ? (
+              <button type="button" className="text-button home-link" onClick={goHome}>
+                Home
+              </button>
+            ) : null}
+            {MODE_LABELS[mode] ? (
+              <span className="header-mode-pill">{MODE_LABELS[mode]}</span>
+            ) : null}
+          </div>
         </header>
 
-        {mode === 'menu' ? (
-          <ModeMenu onSelect={setMode} />
-        ) : null}
+        <main className="app-main">
+          {mode === 'home' ? (
+            <HomeLanding onStart={() => setMode('menu')} onSelect={setMode} />
+          ) : null}
 
-        {mode === 'local' ? (
-          <LocalGame
-            scores={scores.local}
-            onScore={updateScores}
-            onBack={() => setMode('menu')}
-          />
-        ) : null}
+          {mode === 'menu' ? (
+            <ModeMenu onSelect={setMode} />
+          ) : null}
 
-        {mode === 'ai' ? (
-          <AiGame
-            scores={scores.ai}
-            onScore={updateScores}
-            onBack={() => setMode('menu')}
-          />
-        ) : null}
+          {mode === 'local' ? (
+            <LocalGame
+              scores={scores.local}
+              onScore={updateScores}
+              onBack={() => setMode('menu')}
+            />
+          ) : null}
 
-        {mode === 'online' ? (
-          <OnlineGame
-            scores={scores.online}
-            onScore={updateScores}
-            onBack={() => setMode('menu')}
-          />
-        ) : null}
+          {mode === 'ai' ? (
+            <AiGame
+              scores={scores.ai}
+              onScore={updateScores}
+              onBack={() => setMode('menu')}
+            />
+          ) : null}
+
+          {mode === 'online' ? (
+            <OnlineGame
+              scores={scores.online}
+              onScore={updateScores}
+              onBack={() => setMode('menu')}
+            />
+          ) : null}
+        </main>
       </div>
     </div>
   );
 };
+
+function HomeLanding({ onStart, onSelect }) {
+  return (
+    <section className="home-landing" aria-label="Tic-Tac-Toe homepage">
+      <div className="home-hero">
+        <img className="home-logo" src="/favicon.svg" alt="Sceiiya Arcade Tic-Tac-Toe logo" />
+        <p className="eyebrow">Sceiiya Arcade</p>
+        <h1>Tic-Tac-Toe, ready when you are.</h1>
+        <p className="home-lead">
+          Jump into a live global match, challenge a tactical Minimax AI, or pass the device for a local duel.
+        </p>
+        <button type="button" className="primary-button home-cta" onClick={onStart}>
+          Start Playing
+        </button>
+      </div>
+
+      <ul className="home-features">
+        <li>
+          <strong>Global Multiplayer</strong>
+          <span>Live matchmaking and real-time turns.</span>
+        </li>
+        <li>
+          <strong>Unbeatable Minimax AI</strong>
+          <span>Easy, Medium, or a perfect opponent.</span>
+        </li>
+        <li>
+          <strong>Local Pass-and-Play</strong>
+          <span>Share one device with turn colors.</span>
+        </li>
+      </ul>
+
+      <div className="home-quick" aria-label="Quick launch modes">
+        <button type="button" className="mode-button online" onClick={() => onSelect('online')}>
+          <span>Global Multiplayer</span>
+          <small>Join the live matchmaking queue</small>
+        </button>
+        <button type="button" className="mode-button ai" onClick={() => onSelect('ai')}>
+          <span>Battle with AI</span>
+          <small>Easy, Medium, or Unbeatable</small>
+        </button>
+        <button type="button" className="mode-button local" onClick={() => onSelect('local')}>
+          <span>Compete with a Friend</span>
+          <small>Local pass-and-play with turn colors</small>
+        </button>
+      </div>
+    </section>
+  );
+}
 
 function ModeMenu({ onSelect }) {
   return (

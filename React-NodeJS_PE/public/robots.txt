@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://sceiiya-tic-tac-toe.vercel.app/sitemap.xml
