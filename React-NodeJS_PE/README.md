@@ -15,6 +15,7 @@ A responsive Tic-Tac-Toe game with three modes: Global Multiplayer with a live m
 ### Battle with AI
 - Difficulty levels: **Easy**, **Medium**, and **Unbeatable Minimax**
 - Choose to play as X or O
+- The AI varies its openings, looks for wins, blocks, and forks, and pauses briefly before each move
 
 ### Compete with a Friend
 - Local pass-and-play on one device
