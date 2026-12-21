@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import './App.css';
 import Board from './components/Board';
 import Scoreboard from './components/Scoreboard';
-import { chooseAiMove } from '../shared/ai.js';
+import { chooseAiMove, getAiThinkDelay } from '../shared/ai.js';
 import { applyMove, createEmptyBoard, evaluateBoard, opponentMark } from '../shared/gameLogic.js';
 import { createPlayerId, FALLBACK_SYNC_MS, viewFromSupabaseMatch } from '../shared/onlineMatch.js';
 import { supabaseConfigured } from './lib/supabaseClient';
@@ -238,7 +238,7 @@ function AiGame({ scores, onScore, onBack }) {
         }
       }
       setThinking(false);
-    }, 380);
+    }, getAiThinkDelay());
     return () => window.clearTimeout(timer);
   }, [board, turn, aiMark, playerMark, difficulty, evaluation.over]);
 
@@ -301,7 +301,7 @@ function AiGame({ scores, onScore, onBack }) {
         </article>
       </div>
 
-      <div className={`turn-badge ${evaluation.over ? 'ended' : ''}`}>{statusText}</div>
+      <div className={`turn-badge ${evaluation.over ? 'ended' : ''} ${thinking ? 'thinking' : ''}`}>{statusText}</div>
 
       <Board
         board={board}
