@@ -26,7 +26,7 @@ A responsive Tic-Tac-Toe game with three modes: Global Multiplayer with a live m
 
 - React 18 + Vite
 - Supabase (Postgres + Realtime) via `@supabase/supabase-js`
-- Plain CSS with a mobile-aligned layout
+- Plain CSS with a stacked mobile layout and a desktop three-column board layout
 - Vitest for unit tests, ESLint for linting
 - Deployed on Vercel (project root `React-NodeJS_PE`, SPA rewrites via `vercel.json`)
 
