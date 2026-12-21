@@ -37,6 +37,13 @@ function saveScores(scores) {
   sessionStorage.setItem(SCORE_KEY, JSON.stringify(scores));
 }
 
+const MODE_LABELS = {
+  menu: null,
+  local: 'Compete with a Friend',
+  ai: 'Battle with AI',
+  online: 'Global Multiplayer',
+};
+
 const App = () => {
   const [mode, setMode] = useState('menu');
   const [scores, setScores] = useState(loadScores);
@@ -54,8 +61,15 @@ const App = () => {
       <div className="app-card">
         <header className="app-header">
           <p className="eyebrow">Sceiiya Arcade</p>
-          <h1>Tic-Tac-Toe</h1>
+          <h1>
+            <span className="title-brand">Sceiiya Arcade</span>
+            <span className="title-sep" aria-hidden="true"> · </span>
+            <span className="title-game">Tic-Tac-Toe</span>
+          </h1>
           <p className="subtitle">Play online, challenge the AI, or pass the device to a friend.</p>
+          {MODE_LABELS[mode] ? (
+            <span className="header-mode-pill">{MODE_LABELS[mode]}</span>
+          ) : null}
         </header>
 
         {mode === 'menu' ? (
@@ -92,7 +106,7 @@ const App = () => {
 
 function ModeMenu({ onSelect }) {
   return (
-    <section className="mode-menu" aria-label="Game modes">
+    <section className="mode-picker" aria-label="Game modes">
       <button type="button" className="mode-button online" onClick={() => onSelect('online')}>
         <span>Global Multiplayer</span>
         <small>Join the live matchmaking queue</small>
@@ -106,6 +120,39 @@ function ModeMenu({ onSelect }) {
         <small>Local pass-and-play with turn colors</small>
       </button>
     </section>
+  );
+}
+
+function GameLayout({ left, center, right }) {
+  return (
+    <div className="game-layout">
+      <aside className="side-panel side-panel-left" aria-label="Match setup and players">
+        {left}
+      </aside>
+      <div className="hero-panel">{center}</div>
+      <aside className="side-panel side-panel-right" aria-label="Scoreboard and actions">
+        {right}
+      </aside>
+    </div>
+  );
+}
+
+function PanelToolbar({ onBack, label }) {
+  return (
+    <div className="panel-toolbar">
+      <button type="button" className="text-button" onClick={onBack}>Back</button>
+      <span className="mode-pill">{label}</span>
+    </div>
+  );
+}
+
+function MatchSummary({ title, detail }) {
+  return (
+    <div className="match-summary">
+      <span className="match-summary-label">Match status</span>
+      <strong>{title}</strong>
+      {detail ? <p>{detail}</p> : null}
+    </div>
   );
 }
 
@@ -149,48 +196,68 @@ function LocalGame({ scores, onScore, onBack }) {
       ? 'Draw game'
       : `Player ${turn}'s turn`;
 
+  const resetScores = () => onScore((current) => ({ ...current, local: { x: 0, o: 0, draws: 0 } }));
+
   return (
     <section className={`game-panel local-theme turn-${(evaluation.winner || turn).toLowerCase()}`}>
-      <div className="panel-toolbar">
-        <button type="button" className="text-button" onClick={onBack}>Back</button>
-        <span className="mode-pill">Local 2-Player</span>
-      </div>
-
-      <div className="player-row">
-        <article className={`player-card ${turn === 'X' && !evaluation.over ? 'active' : ''}`}>
-          <span>Player X</span>
-          <strong>Cyan</strong>
-        </article>
-        <article className={`player-card ${turn === 'O' && !evaluation.over ? 'active' : ''}`}>
-          <span>Player O</span>
-          <strong>Coral</strong>
-        </article>
-      </div>
-
-      <div className={`turn-badge ${evaluation.over ? 'ended' : ''}`}>{statusText}</div>
-
-      <Board
-        board={board}
-        winningLine={evaluation.line}
-        disabled={evaluation.over}
-        onPlay={play}
-        turn={evaluation.winner || turn}
+      <GameLayout
+        left={(
+          <>
+            <PanelToolbar onBack={onBack} label="Local 2-Player" />
+            <div className="player-row">
+              <article className={`player-card ${turn === 'X' && !evaluation.over ? 'active' : ''}`}>
+                <span>Player X</span>
+                <strong>Cyan</strong>
+              </article>
+              <article className={`player-card ${turn === 'O' && !evaluation.over ? 'active' : ''}`}>
+                <span>Player O</span>
+                <strong>Coral</strong>
+              </article>
+            </div>
+            <div className="mode-indicator">
+              <span className="match-summary-label">Local mode</span>
+              <strong>Pass-and-play</strong>
+              <p>Turn colors switch with each move on this device.</p>
+            </div>
+          </>
+        )}
+        center={(
+          <>
+            <div className={`turn-badge ${evaluation.over ? 'ended' : ''}`}>{statusText}</div>
+            <Board
+              board={board}
+              winningLine={evaluation.line}
+              disabled={evaluation.over}
+              onPlay={play}
+              turn={evaluation.winner || turn}
+            />
+          </>
+        )}
+        right={(
+          <>
+            <Scoreboard
+              leftLabel="X"
+              rightLabel="O"
+              leftScore={scores.x}
+              rightScore={scores.o}
+              draws={scores.draws}
+              onReset={resetScores}
+            />
+            <MatchSummary
+              title={statusText}
+              detail={evaluation.over ? 'Start a new round or reset the session scores.' : 'Cyan is X and Coral is O.'}
+            />
+            <div className="control-row">
+              <button type="button" className="primary-button" onClick={resetBoard}>
+                New round
+              </button>
+              <button type="button" className="secondary-button desktop-reset" onClick={resetScores}>
+                Reset scores
+              </button>
+            </div>
+          </>
+        )}
       />
-
-      <Scoreboard
-        leftLabel="Player X"
-        rightLabel="Player O"
-        leftScore={scores.x}
-        rightScore={scores.o}
-        draws={scores.draws}
-        onReset={() => onScore((current) => ({ ...current, local: { x: 0, o: 0, draws: 0 } }))}
-      />
-
-      <div className="control-row">
-        <button type="button" className="primary-button" onClick={resetBoard}>
-          {evaluation.over ? 'New Game' : 'Reset Board'}
-        </button>
-      </div>
     </section>
   );
 }
@@ -262,69 +329,89 @@ function AiGame({ scores, onScore, onBack }) {
           ? 'Your turn'
           : 'AI turn';
 
+  const difficultyLabel = difficulty === 'easy'
+    ? 'Easy'
+    : difficulty === 'medium'
+      ? 'Medium'
+      : 'Unbeatable Minimax';
+
+  const resetScores = () => onScore((current) => ({ ...current, ai: { you: 0, ai: 0, draws: 0 } }));
+
   return (
     <section className="game-panel ai-theme">
-      <div className="panel-toolbar">
-        <button type="button" className="text-button" onClick={onBack}>Back</button>
-        <span className="mode-pill">Battle with AI</span>
-      </div>
-
-      <div className="setup-grid">
-        <label>
-          Difficulty
-          <select value={difficulty} onChange={(event) => { setDifficulty(event.target.value); resetBoard(); }}>
-            <option value="easy">Easy</option>
-            <option value="medium">Medium</option>
-            <option value="unbeatable">Unbeatable Minimax</option>
-          </select>
-        </label>
-        <label>
-          Play as
-          <select
-            value={playerMark}
-            onChange={(event) => resetBoard(event.target.value)}
-          >
-            <option value="X">X (first)</option>
-            <option value="O">O (second)</option>
-          </select>
-        </label>
-      </div>
-
-      <div className="player-row">
-        <article className={`player-card ${turn === playerMark && !evaluation.over ? 'active' : ''}`}>
-          <span>You</span>
-          <strong>{playerMark}</strong>
-        </article>
-        <article className={`player-card ${turn === aiMark && !evaluation.over ? 'active' : ''}`}>
-          <span>AI</span>
-          <strong>{aiMark}</strong>
-        </article>
-      </div>
-
-      <div className={`turn-badge ${evaluation.over ? 'ended' : ''} ${thinking ? 'thinking' : ''}`}>{statusText}</div>
-
-      <Board
-        board={board}
-        winningLine={evaluation.line}
-        disabled={evaluation.over || thinking || turn !== playerMark}
-        onPlay={play}
-        turn={turn}
+      <GameLayout
+        left={(
+          <>
+            <PanelToolbar onBack={onBack} label="Battle with AI" />
+            <div className="setup-grid">
+              <label>
+                Difficulty
+                <select value={difficulty} onChange={(event) => { setDifficulty(event.target.value); resetBoard(); }}>
+                  <option value="easy">Easy</option>
+                  <option value="medium">Medium</option>
+                  <option value="unbeatable">Unbeatable Minimax</option>
+                </select>
+              </label>
+              <label>
+                Play as
+                <select
+                  value={playerMark}
+                  onChange={(event) => resetBoard(event.target.value)}
+                >
+                  <option value="X">X (first)</option>
+                  <option value="O">O (second)</option>
+                </select>
+              </label>
+            </div>
+            <div className="player-row">
+              <article className={`player-card ${turn === playerMark && !evaluation.over ? 'active' : ''}`}>
+                <span>You</span>
+                <strong>{playerMark}</strong>
+              </article>
+              <article className={`player-card ${turn === aiMark && !evaluation.over ? 'active' : ''}`}>
+                <span>AI</span>
+                <strong>{aiMark}</strong>
+              </article>
+            </div>
+          </>
+        )}
+        center={(
+          <>
+            <div className={`turn-badge ${evaluation.over ? 'ended' : ''} ${thinking ? 'thinking' : ''}`}>{statusText}</div>
+            <Board
+              board={board}
+              winningLine={evaluation.line}
+              disabled={evaluation.over || thinking || turn !== playerMark}
+              onPlay={play}
+              turn={turn}
+            />
+          </>
+        )}
+        right={(
+          <>
+            <Scoreboard
+              leftLabel="You"
+              rightLabel="AI"
+              leftScore={scores.you}
+              rightScore={scores.ai}
+              draws={scores.draws}
+              onReset={resetScores}
+            />
+            <MatchSummary
+              title={statusText}
+              detail={`${difficultyLabel}. Playing as ${playerMark}.`}
+            />
+            <div className="control-row">
+              <button type="button" className="primary-button" onClick={() => resetBoard()}>
+                New round
+              </button>
+              <button type="button" className="secondary-button desktop-reset" onClick={resetScores}>
+                Reset scores
+              </button>
+            </div>
+          </>
+        )}
       />
-
-      <Scoreboard
-        leftLabel="You"
-        rightLabel="AI"
-        leftScore={scores.you}
-        rightScore={scores.ai}
-        draws={scores.draws}
-        onReset={() => onScore((current) => ({ ...current, ai: { you: 0, ai: 0, draws: 0 } }))}
-      />
-
-      <div className="control-row">
-        <button type="button" className="primary-button" onClick={() => resetBoard()}>
-          {evaluation.over ? 'Play Again' : 'Reset Board'}
-        </button>
-      </div>
     </section>
   );
 }
@@ -509,102 +596,168 @@ function OnlineGame({ scores, onScore, onBack }) {
 
   const searching = Boolean(session) && !match;
   const ended = Boolean(match && match.status !== 'playing');
+  const resetScores = () => onScore((current) => ({ ...current, online: { you: 0, opponent: 0, draws: 0 } }));
+
+  const statusText = !session
+    ? 'Ready to find a match'
+    : searching
+      ? 'Searching for an opponent'
+      : ended
+        ? match.resultLabel
+        : match.yourTurn
+          ? 'Your turn'
+          : `Waiting for ${match.opponentName}`;
 
   return (
-    <section className="game-panel online-theme">
-      <div className="panel-toolbar">
-        <button type="button" className="text-button" onClick={leaveMatch}>Back</button>
-        <span className="mode-pill">Global Multiplayer</span>
-      </div>
+    <section className={`game-panel online-theme ${match ? '' : 'awaiting-match'}`}>
+      <GameLayout
+        left={(
+          <>
+            <PanelToolbar onBack={leaveMatch} label="Global Multiplayer" />
 
-      {fallback ? <p className="notice warning">{fallback}</p> : null}
-      {error ? <p className="notice error">{error}</p> : null}
+            {fallback ? <p className="notice warning">{fallback}</p> : null}
+            {error ? <p className="notice error">{error}</p> : null}
 
-      {!session ? (
-        <div className="online-setup">
-          <label>
-            Display name <span>(optional)</span>
-            <input
-              value={displayName}
-              maxLength={20}
-              placeholder="Player"
-              onChange={(event) => setDisplayName(event.target.value)}
-            />
-          </label>
-          <button
-            type="button"
-            className="primary-button"
-            onClick={startQueue}
-            disabled={busy || Boolean(fallback)}
-          >
-            {busy ? 'Joining queue…' : 'Find Match'}
-          </button>
-        </div>
-      ) : null}
+            {!session ? (
+              <div className="online-setup">
+                <label>
+                  Display name <span>(optional)</span>
+                  <input
+                    value={displayName}
+                    maxLength={20}
+                    placeholder="Player"
+                    onChange={(event) => setDisplayName(event.target.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="primary-button"
+                  onClick={startQueue}
+                  disabled={busy || Boolean(fallback)}
+                >
+                  {busy ? 'Joining queue…' : 'Find Match'}
+                </button>
+              </div>
+            ) : null}
 
-      {searching ? (
-        <div className="queue-panel">
-          <div className="pulse-dot" aria-hidden="true" />
-          <h2>Searching for an opponent</h2>
-          <p>You are in the live global queue as {queue?.player_name || displayName || 'Player'}.</p>
-          <button type="button" className="secondary-button" onClick={cancelQueue}>Cancel</button>
-        </div>
-      ) : null}
+            {searching ? (
+              <div className="queue-panel">
+                <div className="pulse-dot" aria-hidden="true" />
+                <h2>Searching for an opponent</h2>
+                <p>You are in the live global queue as {queue?.player_name || displayName || 'Player'}.</p>
+                <button type="button" className="secondary-button" onClick={cancelQueue}>Cancel</button>
+              </div>
+            ) : null}
 
-      {match ? (
-        <>
-          <div className="player-row">
-            <article className={`player-card ${match.yourTurn ? 'active' : ''}`}>
-              <span>You · {match.you}</span>
-              <strong>{match.yourName}</strong>
-            </article>
-            <article className={`player-card ${!match.yourTurn && match.status === 'playing' ? 'active' : ''}`}>
-              <span>Opponent · {match.you === 'X' ? 'O' : 'X'}</span>
-              <strong>{match.opponentName}</strong>
-            </article>
-          </div>
-
-          <div className={`turn-badge ${ended ? 'ended' : ''}`}>
-            {ended
-              ? match.resultLabel
-              : match.yourTurn
-                ? 'Your turn'
-                : `Waiting for ${match.opponentName}`}
-          </div>
-
-          {ended && match.forfeited ? (
-            <p className="notice">The match ended by forfeit.</p>
-          ) : null}
-
-          <Board
-            board={match.board}
-            winningLine={match.winningLine}
-            disabled={!match.yourTurn}
-            onPlay={play}
-            turn={match.turn}
-          />
-
-          <Scoreboard
-            leftLabel="You"
-            rightLabel="Opponent"
-            leftScore={scores.you}
-            rightScore={scores.opponent}
-            draws={scores.draws}
-          />
-
-          <div className="control-row">
-            {ended ? (
-              <button type="button" className="primary-button" onClick={requeue}>
-                Play Again / Re-queue
-              </button>
+            {match ? (
+              <div className="player-row">
+                <article className={`player-card ${match.yourTurn ? 'active' : ''}`}>
+                  <span>You · {match.you}</span>
+                  <strong>{match.yourName}</strong>
+                </article>
+                <article className={`player-card ${!match.yourTurn && match.status === 'playing' ? 'active' : ''}`}>
+                  <span>Opponent · {match.you === 'X' ? 'O' : 'X'}</span>
+                  <strong>{match.opponentName}</strong>
+                </article>
+              </div>
             ) : (
-              <button type="button" className="secondary-button" onClick={leaveMatch}>
-                Forfeit
-              </button>
+              <div className="mode-indicator">
+                <span className="match-summary-label">Connection</span>
+                <strong>{session ? (searching ? 'In queue' : 'Connecting') : 'Not in a match'}</strong>
+                <p>{supabaseConfigured ? 'Live matchmaking via Supabase Realtime.' : 'Online play needs Supabase keys.'}</p>
+              </div>
             )}
-          </div>
-        </>
-      ) : null}
+          </>
+        )}
+        center={(
+          <>
+            {match ? (
+              <>
+                <div className={`turn-badge ${ended ? 'ended' : ''}`}>
+                  {ended
+                    ? match.resultLabel
+                    : match.yourTurn
+                      ? 'Your turn'
+                      : `Waiting for ${match.opponentName}`}
+                </div>
+
+                {ended && match.forfeited ? (
+                  <p className="notice">The match ended by forfeit.</p>
+                ) : null}
+
+                <Board
+                  board={match.board}
+                  winningLine={match.winningLine}
+                  disabled={!match.yourTurn}
+                  onPlay={play}
+                  turn={match.turn}
+                />
+              </>
+            ) : (
+              <div className="hero-placeholder">
+                <div className="turn-badge">{statusText}</div>
+                <div className="board board-idle" aria-hidden="true">
+                  {Array.from({ length: 9 }, (_, index) => (
+                    <span key={index} className="square square-idle" />
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
+        )}
+        right={(
+          <>
+            <Scoreboard
+              leftLabel="You"
+              rightLabel="Opponent"
+              leftScore={scores.you}
+              rightScore={scores.opponent}
+              draws={scores.draws}
+              onReset={resetScores}
+            />
+            <MatchSummary
+              title={statusText}
+              detail={
+                match
+                  ? `${match.yourName} vs ${match.opponentName}`
+                  : searching
+                    ? 'Stay on this screen while the queue finds a player.'
+                    : 'Enter an optional name, then find a live opponent.'
+              }
+            />
+            <div className="control-row">
+              {!session ? (
+                <button
+                  type="button"
+                  className="primary-button desktop-only-action"
+                  onClick={startQueue}
+                  disabled={busy || Boolean(fallback)}
+                >
+                  {busy ? 'Joining queue…' : 'Find Match'}
+                </button>
+              ) : null}
+              {searching ? (
+                <button type="button" className="secondary-button desktop-only-action" onClick={cancelQueue}>
+                  Cancel search
+                </button>
+              ) : null}
+              {match && ended ? (
+                <button type="button" className="primary-button" onClick={requeue}>
+                  Rematch
+                </button>
+              ) : null}
+              {match && !ended ? (
+                <button type="button" className="secondary-button" onClick={leaveMatch}>
+                  Forfeit
+                </button>
+              ) : null}
+              <button type="button" className="secondary-button desktop-reset" onClick={resetScores}>
+                Reset scores
+              </button>
+            </div>
+          </>
+        )}
+      />
     </section>
   );
 }
