@@ -4,16 +4,18 @@ import Board from './components/Board';
 import Scoreboard from './components/Scoreboard';
 import { chooseAiMove } from '../shared/ai.js';
 import { applyMove, createEmptyBoard, evaluateBoard, opponentMark } from '../shared/gameLogic.js';
-import { POLL_INTERVAL_MS } from '../shared/matchLogic.js';
+import { createPlayerId, FALLBACK_SYNC_MS, viewFromSupabaseMatch } from '../shared/onlineMatch.js';
+import { supabaseConfigured } from './lib/supabaseClient';
 import {
-  fetchHealth,
+  fetchMatchRow,
+  fetchQueueRow,
   forfeitOnlineMatch,
   joinQueue,
   leaveQueue,
   playOnlineMove,
-  pollMatch,
-  pollQueue,
-} from './lib/api.js';
+  subscribeToMatch,
+  subscribeToQueue,
+} from './lib/online.js';
 
 const SCORE_KEY = 'ttt-scores-v2';
 
@@ -333,52 +335,87 @@ function OnlineGame({ scores, onScore, onBack }) {
   const [queue, setQueue] = useState(null);
   const [match, setMatch] = useState(null);
   const [error, setError] = useState('');
-  const [fallback, setFallback] = useState('');
+  const [fallback, setFallback] = useState(
+    supabaseConfigured
+      ? ''
+      : 'Online matchmaking is unavailable because VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are not configured. AI and local modes still work.',
+  );
   const [busy, setBusy] = useState(false);
   const scoredMatchRef = useRef(null);
+  const playerIdRef = useRef(
+    sessionStorage.getItem('ttt-player-id') || createPlayerId(),
+  );
 
   useEffect(() => {
-    fetchHealth()
-      .then((health) => {
-        if (!health.database) {
-          setFallback('Online matchmaking is unavailable because DATABASE_URL is not configured. AI and local modes still work.');
-        }
-      })
-      .catch(() => {
-        setFallback('Online matchmaking is unavailable right now. AI and local modes still work.');
-      });
+    sessionStorage.setItem('ttt-player-id', playerIdRef.current);
   }, []);
+
+  const applyMatchRow = (row) => {
+    const view = viewFromSupabaseMatch(row, playerIdRef.current);
+    if (view) setMatch(view);
+  };
+
+  useEffect(() => {
+    if (!session?.queueId || session.matchId) return undefined;
+
+    const unsubscribe = subscribeToQueue(session.queueId, (row) => {
+      if (!row) return;
+      setQueue(row);
+      if (row.status === 'matched' && row.match_id) {
+        setSession((current) => (current ? { ...current, matchId: row.match_id } : current));
+      }
+    });
+
+    return unsubscribe;
+  }, [session?.queueId, session?.matchId]);
+
+  useEffect(() => {
+    if (!session?.matchId) return undefined;
+
+    let cancelled = false;
+    fetchMatchRow(session.matchId)
+      .then((row) => {
+        if (!cancelled && row) applyMatchRow(row);
+      })
+      .catch((loadError) => {
+        if (!cancelled) setError(loadError.message);
+      });
+
+    const unsubscribe = subscribeToMatch(session.matchId, (row) => {
+      if (row) applyMatchRow(row);
+    });
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [session?.matchId]);
 
   useEffect(() => {
     if (!session || (match?.status && match.status !== 'playing')) return undefined;
 
-    let cancelled = false;
-    const tick = async () => {
+    const timer = window.setInterval(async () => {
       try {
-        if (!session.matchId) {
-          const nextQueue = await pollQueue(session.playerId, session.token);
-          if (cancelled) return;
-          setQueue(nextQueue);
-          if (nextQueue.match) {
-            setMatch(nextQueue.match);
-            setSession((current) => current ? { ...current, matchId: nextQueue.match.matchId } : current);
+        if (!session.matchId && session.queueId) {
+          const row = await fetchQueueRow(session.queueId);
+          if (!row) return;
+          setQueue(row);
+          if (row.status === 'matched' && row.match_id) {
+            setSession((current) => (current ? { ...current, matchId: row.match_id } : current));
           }
           return;
         }
 
-        const nextMatch = await pollMatch(session.matchId, session.playerId, session.token);
-        if (!cancelled) setMatch(nextMatch);
-      } catch (pollError) {
-        if (!cancelled) setError(pollError.message);
+        if (session.matchId) {
+          const row = await fetchMatchRow(session.matchId);
+          if (row) applyMatchRow(row);
+        }
+      } catch {
+        // Realtime remains the primary sync path; this is only a missed-event safety net.
       }
-    };
+    }, FALLBACK_SYNC_MS);
 
-    tick();
-    const timer = window.setInterval(tick, POLL_INTERVAL_MS);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
+    return () => window.clearInterval(timer);
   }, [session, match?.status]);
 
   useEffect(() => {
@@ -397,16 +434,23 @@ function OnlineGame({ scores, onScore, onBack }) {
     setBusy(true);
     setError('');
     try {
-      const joined = await joinQueue({ displayName });
+      const joined = await joinQueue({
+        playerId: playerIdRef.current,
+        displayName,
+      });
       setSession({
-        playerId: joined.playerId,
-        token: joined.token,
-        matchId: joined.match?.matchId || null,
+        playerId: playerIdRef.current,
+        queueId: joined.queue_id,
+        matchId: joined.match_id || null,
       });
       setQueue(joined);
-      setMatch(joined.match || null);
+      if (joined.match) {
+        applyMatchRow(joined.match);
+      } else {
+        setMatch(null);
+      }
     } catch (joinError) {
-      if (joinError.fallback || joinError.code === 'DATABASE_URL_MISSING') {
+      if (joinError.fallback || joinError.code === 'SUPABASE_CONFIG_MISSING') {
         setFallback(joinError.message);
       } else {
         setError(joinError.message);
@@ -419,7 +463,7 @@ function OnlineGame({ scores, onScore, onBack }) {
   const cancelQueue = async () => {
     if (session && !session.matchId) {
       try {
-        await leaveQueue(session.playerId, session.token);
+        await leaveQueue(playerIdRef.current);
       } catch {
         // Leaving is best-effort if the queue entry already expired.
       }
@@ -434,8 +478,7 @@ function OnlineGame({ scores, onScore, onBack }) {
     try {
       const nextMatch = await playOnlineMove({
         matchId: session.matchId,
-        playerId: session.playerId,
-        token: session.token,
+        playerId: playerIdRef.current,
         cell,
       });
       setMatch(nextMatch);
@@ -454,8 +497,7 @@ function OnlineGame({ scores, onScore, onBack }) {
       try {
         await forfeitOnlineMatch({
           matchId: session.matchId,
-          playerId: session.playerId,
-          token: session.token,
+          playerId: playerIdRef.current,
         });
       } catch {
         // The opponent may already have finished the match.
@@ -504,7 +546,7 @@ function OnlineGame({ scores, onScore, onBack }) {
         <div className="queue-panel">
           <div className="pulse-dot" aria-hidden="true" />
           <h2>Searching for an opponent</h2>
-          <p>You are in the live global queue as {queue?.displayName || 'Player'}.</p>
+          <p>You are in the live global queue as {queue?.player_name || displayName || 'Player'}.</p>
           <button type="button" className="secondary-button" onClick={cancelQueue}>Cancel</button>
         </div>
       ) : null}
@@ -530,12 +572,8 @@ function OnlineGame({ scores, onScore, onBack }) {
                 : `Waiting for ${match.opponentName}`}
           </div>
 
-          {ended && match.resultReason && match.resultReason !== 'win' && match.resultReason !== 'draw' ? (
-            <p className="notice">
-              {match.resultReason === 'timeout'
-                ? 'The match ended because a player disconnected.'
-                : 'The match ended by forfeit.'}
-            </p>
+          {ended && match.forfeited ? (
+            <p className="notice">The match ended by forfeit.</p>
           ) : null}
 
           <Board

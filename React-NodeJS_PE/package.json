@@ -6,12 +6,12 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "lint": "eslint src api shared tests --ext js,jsx --report-unused-disable-directives --max-warnings 0",
+    "lint": "eslint src shared tests --ext js,jsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview",
     "test": "vitest run"
   },
   "dependencies": {
-    "pg": "^8.13.1",
+    "@supabase/supabase-js": "^2.49.8",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"
   },
