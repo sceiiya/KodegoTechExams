@@ -24,7 +24,36 @@
 }
 
 .app-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
   text-align: center;
+}
+
+.brand-home {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.header-logo,
+.home-logo {
+  width: 56px;
+  height: 56px;
+  display: block;
+}
+
+.brand-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
 .eyebrow {
@@ -35,10 +64,12 @@
   color: #93c5fd;
 }
 
-.app-header h1 {
+.brand-title,
+.home-hero h1 {
   margin: 0;
   font-size: clamp(1.8rem, 7vw, 2.4rem);
   line-height: 1.1;
+  font-weight: 700;
 }
 
 .title-brand,
@@ -47,13 +78,102 @@
   display: none;
 }
 
-.subtitle {
+.subtitle,
+.home-lead {
   margin: 8px 0 0;
   color: #cbd5e1;
   font-size: 0.95rem;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.home-link {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.app-main,
+.home-landing,
+.home-features,
+.home-quick {
+  width: 100%;
+}
+
+.app-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.home-landing {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.home-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.home-hero .eyebrow {
+  display: none;
+}
+
+.home-logo {
+  display: none;
+}
+
+.home-cta {
+  width: min(100%, 280px);
+  margin-top: 16px;
+}
+
+.home-features {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-features li {
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.05);
+  text-align: left;
+}
+
+.home-features strong,
+.home-features span {
+  display: block;
+}
+
+.home-features span {
+  margin-top: 4px;
+  color: #94a3b8;
+  font-size: 0.86rem;
+}
+
+.home-quick {
+  display: grid;
+  gap: 12px;
+}
+
 .mode-picker,
+.home-landing,
 .game-panel,
 .game-layout,
 .online-setup,
@@ -472,23 +592,39 @@ input {
   .app-header {
     display: grid;
     grid-template-columns: 1fr auto;
-    grid-template-areas:
-      "title badge"
-      "subtitle badge";
     align-items: center;
     column-gap: 16px;
     text-align: left;
     min-height: 0;
   }
 
+  .brand-home {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    text-align: left;
+  }
+
+  .header-logo {
+    width: 40px;
+    height: 40px;
+  }
+
+  .brand-copy {
+    align-items: flex-start;
+  }
+
   .eyebrow {
     display: none;
   }
 
-  .app-header h1 {
-    grid-area: title;
+  .brand-title {
     font-size: 1.2rem;
     letter-spacing: 0.01em;
+  }
+
+  .header-actions {
+    justify-content: flex-end;
   }
 
   .title-brand,
@@ -505,7 +641,6 @@ input {
   }
 
   .subtitle {
-    grid-area: subtitle;
     margin: 2px 0 0;
     font-size: 0.86rem;
     white-space: nowrap;
@@ -514,7 +649,6 @@ input {
   }
 
   .header-mode-pill {
-    grid-area: badge;
     display: inline-flex;
     align-items: center;
     min-height: 36px;
@@ -524,6 +658,60 @@ input {
     color: #e2e8f0;
     font-size: 0.8rem;
     font-weight: 700;
+  }
+
+  .app-main {
+    flex: 1;
+  }
+
+  .home-landing {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
+    grid-template-areas:
+      "hero quick"
+      "features quick";
+    gap: 18px 24px;
+    align-content: center;
+    min-height: 0;
+  }
+
+  .home-hero {
+    grid-area: hero;
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .home-hero .eyebrow {
+    display: block;
+  }
+
+  .home-logo {
+    display: block;
+    width: 84px;
+    height: 84px;
+  }
+
+  .home-hero h1 {
+    font-size: clamp(2rem, 3vw, 2.7rem);
+  }
+
+  .home-cta {
+    margin-left: 0;
+  }
+
+  .home-features {
+    grid-area: features;
+    grid-template-columns: 1fr;
+  }
+
+  .home-quick {
+    grid-area: quick;
+    align-content: center;
+  }
+
+  .home-quick .mode-button {
+    min-height: 108px;
   }
 
   .mode-picker {

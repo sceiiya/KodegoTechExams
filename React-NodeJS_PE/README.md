@@ -1,6 +1,6 @@
 # Tic-Tac-Toe
 
-A responsive Tic-Tac-Toe game with three modes: Global Multiplayer with a live matchmaking queue backed by Supabase Realtime, Battle with AI, and local pass-and-play with a friend.
+A responsive Tic-Tac-Toe game with a Sceiiya Arcade homepage and three modes: Global Multiplayer with a live matchmaking queue backed by Supabase Realtime, Battle with AI, and local pass-and-play with a friend.
 
 **Live demo:** https://sceiiya-tic-tac-toe.vercel.app/
 
