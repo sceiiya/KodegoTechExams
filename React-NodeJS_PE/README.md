@@ -1,35 +1,48 @@
 # Tic-Tac-Toe
 
-Responsive Tic-Tac-Toe app with three modes:
+A responsive Tic-Tac-Toe game with three modes: Global Multiplayer with a live matchmaking queue backed by Supabase Realtime, Battle with AI, and local pass-and-play with a friend.
 
-1. **Global Multiplayer** — Supabase matchmaking queue and Realtime match sync
-2. **Battle with AI** — Easy, Medium, and Unbeatable Minimax
-3. **Compete with a Friend** — local pass-and-play with turn-based theme colors
+**Live demo:** https://sceiiya-tic-tac-toe.vercel.app/
 
-## Project layout
+## Game Modes
 
-- `src/` — React + Vite frontend
-- `shared/` — win detection, AI, and online match view helpers
-- `supabase/schema.sql` — tables, RPCs, RLS, and Realtime publication
-- `tests/` — Vitest coverage for wins, AI, and matchmaking/move logic
+### Global Multiplayer
+- Players join a live matchmaking queue and are paired automatically
+- Moves and the final match result are synced to both players in real time through Supabase Realtime `postgres_changes` subscriptions on `ttt_queue` and `ttt_matches`
+- Server-side validation of moves and results through Postgres RPC functions
+- Leaving or disconnecting during a match ends it by forfeit, and players can re-queue with **Play Again / Re-queue**
 
-## Local development
+### Battle with AI
+- Difficulty levels: **Easy**, **Medium**, and **Unbeatable Minimax**
+- Choose to play as X or O
 
-```bash
-pnpm install
-pnpm dev
-pnpm test
-pnpm build
-```
+### Compete with a Friend
+- Local pass-and-play on one device
+- The turn indicator and the UI accent color switch with each turn to show whose move it is
+- Session scoreboard for X wins, O wins, and draws
 
-## Supabase
+## Tech Stack
 
-Apply `supabase/schema.sql` in the Supabase SQL editor, then set:
+- React 18 + Vite
+- Supabase (Postgres + Realtime) via `@supabase/supabase-js`
+- Plain CSS with a mobile-aligned layout
+- Vitest for unit tests, ESLint for linting
+- Deployed on Vercel (project root `React-NodeJS_PE`, SPA rewrites via `vercel.json`)
 
-```bash
-VITE_SUPABASE_URL=https://your-project.supabase.co
-VITE_SUPABASE_ANON_KEY=your-anon-or-publishable-key
-```
+## Environment Variables
+
+| Variable | Description |
+|----------|-------------|
+| `VITE_SUPABASE_URL` | Supabase project URL |
+| `VITE_SUPABASE_ANON_KEY` | Supabase anon / publishable key |
+
+Copy `.env.example` to `.env` and fill in the values. If they are missing, online mode shows a fallback message while the AI and local modes keep working.
+
+## Supabase Setup
+
+1. Create a Supabase project.
+2. Run `supabase/schema.sql` in the Supabase SQL editor. It creates the `ttt_queue` and `ttt_matches` tables, the RPC functions, row-level security policies, and the Realtime publication.
+3. Set the environment variables above locally and in the Vercel project settings.
 
 The frontend calls these RPCs:
 
@@ -38,12 +51,36 @@ The frontend calls these RPCs:
 - `make_ttt_move`
 - `forfeit_ttt_match`
 
-It also subscribes to `ttt_queue` and `ttt_matches` with Supabase Realtime `postgres_changes`.
+## Local Development
 
-If the Vite env vars are missing, online mode shows a fallback message and the AI/local modes keep working.
+```bash
+git clone https://github.com/sceiiya/KodegoTechExams.git
+cd KodegoTechExams/React-NodeJS_PE
+git checkout prime
 
-## Vercel
+pnpm install
+cp .env.example .env   # add your Supabase values
+pnpm dev
+```
 
-- Project root: `React-NodeJS_PE`
-- Frontend: `/`
-- Required env vars: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
+## Scripts
+
+| Script | Command | Description |
+|--------|---------|-------------|
+| `pnpm dev` | `vite` | Start the development server |
+| `pnpm build` | `vite build` | Build to `dist/` |
+| `pnpm preview` | `vite preview` | Preview the production build |
+| `pnpm test` | `vitest run` | Run unit tests |
+| `pnpm lint` | `eslint src shared tests ...` | Run ESLint |
+
+## Project Layout
+
+```
+React-NodeJS_PE/
+├── src/            # React + Vite frontend (components, Supabase client, online helpers)
+├── shared/         # Win detection, AI, and online match view helpers
+├── supabase/       # schema.sql: tables, RPCs, RLS, Realtime publication
+├── tests/          # Vitest tests for wins, AI, and matchmaking/move logic
+├── .env.example
+└── vercel.json
+```
